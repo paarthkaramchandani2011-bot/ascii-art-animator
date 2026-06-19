@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Art Animator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+
+  h1 {
+    font-size: 1.1rem;
+    letter-spacing: 0.3em;
+    color: #888;
+    margin-bottom: 2rem;
+    text-transform: uppercase;
+  }
+
+  .controls {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+    width: 100%;
+    max-width: 700px;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    min-width: 180px;
+    padding: 0.65rem 1rem;
+    background: #111118;
+    border: 1px solid #2a2a3a;
+    border-radius: 6px;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input[type="text"]:focus { border-color: #5a5aff; }
+
+  select {
+    padding: 0.65rem 1rem;
+    background: #111118;
+    border: 1px solid #2a2a3a;
+    border-radius: 6px;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+    outline: none;
+    cursor: pointer;
+  }
+
+  button {
+    padding: 0.65rem 1.4rem;
+    border-radius: 6px;
+    border: 1px solid #3a3a5a;
+    background: #1a1a2e;
+    color: #aaaaff;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    white-space: nowrap;
+  }
+  button:hover { background: #22224a; border-color: #5a5aff; }
+  button:active { transform: scale(0.97); }
+  button.primary { background: #2a2a6a; border-color: #5a5aff; color: #ccccff; }
+  button.primary:hover { background: #3a3a8a; }
+  button.copied { border-color: #2aaa66; color: #2aaa66; background: #0a2a1a; }
+
+  .stage {
+    width: 100%;
+    max-width: 700px;
+    min-height: 200px;
+    background: #060608;
+    border: 1px solid #1e1e2e;
+    border-radius: 10px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #canvas {
+    display: block;
+    white-space: pre;
+    font-size: 13px;
+    line-height: 1.3;
+    color: #ccccff;
+    min-height: 120px;
+    position: relative;
+    z-index: 2;
+    word-break: break-all;
+  }
+
+  #particles {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .status {
+    margin-top: 0.75rem;
+    font-size: 0.75rem;
+    color: #444;
+    letter-spacing: 0.1em;
+    text-align: right;
+    height: 1em;
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: 100%;
+    max-width: 700px;
+  }
+
+  .speed-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 1.25rem;
+  }
+  .speed-row label {
+    font-size: 0.75rem;
+    color: #555;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    min-width: 50px;
+  }
+  input[type="range"] {
+    flex: 1;
+    accent-color: #5a5aff;
+    height: 4px;
+    cursor: pointer;
+  }
+  .speed-val {
+    font-size: 0.75rem;
+    color: #666;
+    min-width: 28px;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+
+<h1>ASCII Art Animator</h1>
+
+<div class="controls">
+  <input type="text" id="wordInput" value="HELLO" placeholder="type anything..." maxlength="12" />
+  <select id="styleSelect">
+    <option value="block">Block</option>
+    <option value="thin">Thin</option>
+    <option value="shadow">Shadow</option>
+    <option value="bubble">Bubble</option>
+    <option value="slant">Slant</option>
+    <option value="digital">Digital</option>
+    <option value="code">Code Rain</option>
+  </select>
+  <button class="primary" onclick="animate()">▶ Animate</button>
+</div>
+
+<div class="speed-row">
+  <label>SPEED</label>
+  <input type="range" id="speedSlider" min="1" max="10" value="5" step="1" oninput="updateSpeed(this.value)" />
+  <span class="speed-val" id="speedVal">5</span>
+</div>
+
+<div class="stage">
+  <canvas id="particles"></canvas>
+  <pre id="canvas">// press animate to begin</pre>
+</div>
+
+<div class="actions">
+  <button onclick="stopAnim()">■ Stop</button>
+  <button id="copyBtn" onclick="copyArt()">⎘ Copy</button>
+  <button onclick="randomize()">⟳ Random</button>
+</div>
+
+<div class="status" id="status"></div>
+
+<script>
+const FONTS = {
+  block: {
+    A:["  ██  "," ████ ","██  ██","██████","██  ██"],
+    B:["█████ ","██  ██","█████ ","██  ██","█████ "],
+    C:[" █████","██    ","██    ","██    "," █████"],
+    D:["████  ","██  ██","██  ██","██  ██","████  "],
+    E:["██████","██    ","████  ","██    ","██████"],
+    F:["██████","██    ","████  ","██    ","██    "],
+    G:[" █████","██    ","██  ██","██  ██"," █████"],
+    H:["██  ██","██  ██","██████","██  ██","██  ██"],
+    I:["██████","  ██  ","  ██  ","  ██  ","██████"],
+    J:["██████","   ██ ","   ██ ","██ ██ "," ████ "],
+    K:["██  ██","██ ██ ","████  ","██ ██ ","██  ██"],
+    L:["██    ","██    ","██    ","██    ","██████"],
+    M:["██   ██","███ ███","██ █ ██","██   ██","██   ██"],
+    N:["██  ██","███ ██","██████","██ ███","██  ██"],
+    O:[" ████ ","██  ██","██  ██","██  ██"," ████ "],
+    P:["█████ ","██  ██","█████ ","██    ","██    "],
+    Q:[" ████ ","██  ██","██ ███","██  ██"," ██████"],
+    R:["█████ ","██  ██","█████ ","██ ██ ","██  ██"],
+    S:[" █████","██    "," ████ ","    ██","█████ "],
+    T:["██████","  ██  ","  ██  ","  ██  ","  ██  "],
+    U:["██  ██","██  ██","██  ██","██  ██"," ████ "],
+    V:["██  ██","██  ██","██  ██"," ████ ","  ██  "],
+    W:["██   ██","██   ██","██ █ ██","███ ███","██   ██"],
+    X:["██  ██"," ████ ","  ██  "," ████ ","██  ██"],
+    Y:["██  ██","██  ██"," ████ ","  ██  ","  ██  "],
+    Z:["██████","   ██ ","  ██  "," ██   ","██████"],
+    "0":[" ████ ","██  ██","██ ███","███ ██"," ████ "],
+    "1":["  ██  "," ███  ","  ██  ","  ██  ","██████"],
+    "2":[" ████ ","██  ██","   ██ ","  ██  ","██████"],
+    "3":["█████ ","    ██"," ████ ","    ██","█████ "],
+    "4":["██  ██","██  ██","██████","    ██","    ██"],
+    "5":["██████","██    ","█████ ","    ██","█████ "],
+    "6":[" █████","██    ","█████ ","██  ██"," ████ "],
+    "7":["██████","    ██","   ██ ","  ██  ","  ██  "],
+    "8":[" ████ ","██  ██"," ████ ","██  ██"," ████ "],
+    "9":[" ████ ","██  ██"," █████","    ██"," ████ "],
+    "!":["  ██  ","  ██  ","  ██  ","      ","  ██  "],
+    "?":[" ████ ","██  ██","   ██ ","      ","  ██  "],
+    " ":["      ","      ","      ","      ","      "],
+  },
+  thin: {
+    A:["  /\\  "," /  \\ ","/----\\","/ /\\ \\","      "],
+    B:["|--\\ ","|  | ","|--/ ","|  \\ ","|--/ "],
+    C:[" /--","|   ","|   ","|   "," \\--"],
+    D:["|--\\ ","|  |\\","|  |/","|  |/","|--/ "],
+    E:["|---","|-- ","|---","|   ","|---"],
+    F:["|---","|-- ","|---","|   ","|   "],
+    G:[" /--","|   ","|  -","|  |"," \\--"],
+    H:["|  |","|  |","|-+-","|  |","|  |"],
+    I:["---"," | "," | "," | ","---"],
+    J:["  -","  |","  |","| |"," - "],
+    K:["|  /","| / ","|-  ","| \\ ","|  \\"],
+    L:["|   ","|   ","|   ","|   ","|___"],
+    M:["|\\  /|","| \\/ |","|    |","|    |","|    |"],
+    N:["|\\  |","| \\ |","|  \\|","|   |","|   |"],
+    O:[" -- ","/  \\","|  |","\\  /"," -- "],
+    P:["|-- ","|  |","|-- ","|   ","|   "],
+    Q:[" -- ","/  \\","|  |","\\  X"," --X"],
+    R:["|-- ","|  |","|-- ","| \\ ","|  \\"],
+    S:[" ---","/   "," -- ","   \\","--- "],
+    T:["----"," |  "," |  "," |  "," |  "],
+    U:["|  |","|  |","|  |","|  |"," -- "],
+    V:["|  |","|  |"," \\/ "," /\\ ","    "],
+    W:["|    |","|    |","| /\\ |","| \\/ |","      "],
+    X:["\\ /","_X_","/ \\","    ","    "],
+    Y:["\\  /","\\ / "," |  "," |  "," |  "],
+    Z:["----","  / "," /  ","/   ","----"],
+    " ":["   ","   ","   ","   ","   "],
+    "0":[" -- ","/  \\","|  |","\\  /"," -- "],
+    "1":[" 1 "," | "," | "," | ","---"],
+    "2":[" -- ","/  |","  / "," /  ","/___"],
+    "3":["--- ","   |","-- ","   \\","--- "],
+    "!":[" ! "," | "," | ","   "," . "],
+    "?":[" ? ","(? ","  /","   "," . "],
+  },
+  shadow: {
+    A:["   /\\   ","  /  \\  "," / /\\ \\ ","/______\\","/      \\"],
+    B:["||====\\\\","||    ||","||====//","||    \\\\","||====//"],
+    C:["  /===\\\\","//      ","||      ","\\\\      ","  \\===//"],
+    D:["||====\\\\","||    ||","||    ||","||    ||","||====//"],
+    E:["||======","||      ","||===   ","||      ","||======"],
+    F:["||======","||      ","||===   ","||      ","||      "],
+    G:["  /====\\","//      ","||  ====","||     |","  \\===="],
+    H:["||    ||","||    ||","||====||","||    ||","||    ||"],
+    I:["======","  ||  ","  ||  ","  ||  ","======"],
+    J:["=======","     ||","     ||","||   ||"," \\===="],
+    K:["||   //","||  // ","||=// ","|| \\\\ ","||  \\\\"],
+    L:["||     ","||     ","||     ","||     ","||====="],
+    M:["||\\    /||","|| \\  / ||","||  \\/  ||","||      ||","||      ||"],
+    N:["||\\   ||","|| \\  ||","||  \\ ||","||   \\||","||    ||"],
+    O:["  /====\\","//      \\","||      ||","\\\\      //","  \\====//"],
+    P:["||=====\\","||     ||","||=====//","||       ","||       "],
+    Q:["  /====\\","//      \\","||   // ||","\\\\  //  //","  \\/===X"],
+    R:["||=====\\","||     ||","||=====//","||  \\\\   ","||   \\\\  "],
+    S:["  /=====","//      "," \\====\\ ","       \\\\","\\====//  "],
+    T:["========","   ||   ","   ||   ","   ||   ","   ||   "],
+    U:["||     ||","||     ||","||     ||","\\\\     //","  \\===// "],
+    V:["||     ||","||     ||"," \\\\   // ","  \\\\  //  ","   \\\\//  "],
+    W:["||       ||","||       ||","||  /\\   ||","|| //\\\\ ||","||//  \\\\||"],
+    X:["\\\\    //","  \\\\  // ","   \\\\/  ","   //\\  ","  //  \\\\"],
+    Y:["\\\\    //","  \\\\  // ","   ||   ","   ||   ","   ||   "],
+    Z:["=======","    // ","   //  ","  //   ","======="],
+    " ":["     ","     ","     ","     ","     "],
+    "0":["  /====\\","//      \\","||      ||","\\\\      //","  \\====//"],
+    "1":["  /|   ","   |   ","   |   ","   |   ","======="],
+    "2":["  /====","//     |","   ====","//      ","======="],
+    "!":[" !! "," || "," || ","    "," .. "],
+    "?":[" ==/ ","//   ","  == ","     "," ..  "],
+  },
+};
+
+const ROWS = 5;
+const SPACE = " ";
+
+function getFont(style, ch) {
+  const key = ch.toUpperCase();
+  const f = FONTS[style] || FONTS.block;
+  if (f[key]) return f[key];
+  if (FONTS.block[key]) return FONTS.block[key];
+  return Array(ROWS).fill("  ");
+}
+
+function buildLines(word, style) {
+  if (style === "bubble") return buildBubble(word);
+  if (style === "slant") return buildSlant(word);
+  if (style === "digital") return buildDigital(word);
+  if (style === "code") return buildCodeRain(word);
+
+  const letters = word.toUpperCase().split("").map(ch => getFont(style, ch));
+  const lines = [];
+  for (let r = 0; r < ROWS; r++) {
+    lines.push(letters.map(l => (l[r] || "")).join(" "));
+  }
+  return lines;
+}
+
+function buildBubble(word) {
+  const up = word.toUpperCase();
+  const pad = up.split("").map(c => ` ${c} `).join("");
+  const bar = "─".repeat(pad.length + 2);
+  return [
+    `╭${bar}╮`,
+    `│ ${pad} │`,
+    `╰${bar}╯`,
+    "",
+    " ".repeat(Math.floor(pad.length/2)) + "◉",
+  ];
+}
+
+function buildSlant(word) {
+  const up = word.toUpperCase();
+  const lines = [
+    "   " + "_".repeat(up.length * 2 + 2),
+    "  / " + up.split("").join(" ") + " /",
+    " /" + "_".repeat(up.length * 2 + 3) + "/",
+    "",
+    "  >> " + word.toLowerCase() + " <<",
+  ];
+  return lines;
+}
+
+function buildDigital(word) {
+  const segs = {
+    "0":"█▀█\n█ █\n▀█▀","1":"  █\n  █\n  █","2":"▀▀█\n█▀▀\n▀▀▀",
+    "3":"▀▀█\n ▀█\n▀▀█","4":"█ █\n▀▀█\n  █","5":"█▀▀\n▀▀█\n▀▀█",
+    "6":"█▀▀\n█▀█\n▀▀█","7":"▀▀█\n  █\n  █","8":"█▀█\n█▀█\n▀█▀",
+    "9":"█▀█\n▀▀█\n  █","A":"█▀█\n█▀█\n█ █","B":"█▀▀\n██ \n▀▀█",
+    "C":"█▀▀\n█  \n▀▀▀","D":" ██\n█ █\n ██","E":"█▀▀\n██ \n▀▀▀",
+    "F":"█▀▀\n██ \n█  ","G":"█▀▀\n█▀█\n▀▀█","H":"█ █\n███\n█ █",
+    "I":"███\n █ \n███","J":"  █\n  █\n▀▀█","K":"█ █\n██ \n█ █",
+    "L":"█  \n█  \n▀▀▀","M":"█▀█\n█▀█\n█ █","N":"█▀█\n█▀█\n█ █",
+    "O":"█▀█\n█ █\n▀█▀","P":"█▀█\n█▀▀\n█  ","Q":"█▀█\n█▀▀\n▀▀█",
+    "R":"█▀█\n██ \n█ █","S":"█▀▀\n▀▀█\n▀▀█","T":"███\n █ \n █ ",
+    "U":"█ █\n█ █\n▀▀█","V":"█ █\n█ █\n ▀ ","W":"█ █\n█▀█\n▀ ▀",
+    "X":"█ █\n ▀ \n█ █","Y":"█ █\n ▀ \n █ ","Z":"██ \n █ \n ██",
+    " ":"   \n   \n   ","!":"█\n█\n▄","?":"█▀\n ▀\n  ",
+  };
+  const chars = word.toUpperCase().split("");
+  const rendered = chars.map(c => (segs[c] || segs[" "]).split("\n"));
+  const lines = [0,1,2].map(r => rendered.map(ch => ch[r] || "   ").join(" "));
+  return lines;
+}
+
+function buildCodeRain(word) {
+  const W = Math.max(word.length * 4, 20);
+  const H = 7;
+  const chars = "01アイウエオカキクケコサシスセソタチ".split("");
+  const grid = [];
+  for (let r = 0; r < H; r++) {
+    let row = "";
+    for (let c = 0; c < W; c++) {
+      row += chars[Math.floor(Math.random() * chars.length)];
+    }
+    grid.push(row);
+  }
+  const mid = Math.floor(H / 2);
+  const startCol = Math.floor((W - word.length) / 2);
+  const rowArr = grid[mid].split("");
+  for (let i = 0; i < word.length; i++) {
+    rowArr[startCol + i] = word[i].toUpperCase();
+  }
+  grid[mid] = rowArr.join("");
+  return grid;
+}
+
+let animTimer = null;
+let currentLines = [];
+let speed = 5;
+
+function updateSpeed(v) {
+  speed = parseInt(v);
+  document.getElementById("speedVal").textContent = v;
+}
+
+function getDelay() { return Math.max(10, 110 - speed * 10); }
+
+function setStatus(msg) { document.getElementById("status").textContent = msg; }
+
+function stopAnim() {
+  if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+  setStatus("stopped");
+}
+
+function copyArt() {
+  const text = document.getElementById("canvas").textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById("copyBtn");
+    btn.textContent = "✓ Copied!";
+    btn.classList.add("copied");
+    setTimeout(() => { btn.textContent = "⎘ Copy"; btn.classList.remove("copied"); }, 1500);
+  });
+}
+
+function randomize() {
+  const words = ["HACK","VIBE","FLOW","JAZZ","YOLO","BOOM","GLOW","NEON","ZEN","WAVE"];
+  document.getElementById("wordInput").value = words[Math.floor(Math.random() * words.length)];
+  animate();
+}
+
+const PARTICLE_CHARS = "01▓░█▒◆◇◈".split("");
+let particles = [];
+
+function spawnParticles(canvas) {
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  particles = [];
+  const count = 25;
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 2,
+      vy: -Math.random() * 3 - 1,
+      alpha: Math.random() * 0.6 + 0.2,
+      ch: PARTICLE_CHARS[Math.floor(Math.random() * PARTICLE_CHARS.length)],
+      size: Math.floor(Math.random() * 8 + 8),
+      life: 0,
+      maxLife: Math.random() * 60 + 40,
+    });
+  }
+  let frame = 0;
+  function tick() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = "monospace";
+    particles.forEach((p, i) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life++;
+      const fade = 1 - p.life / p.maxLife;
+      ctx.globalAlpha = p.alpha * fade;
+      ctx.fillStyle = `hsl(${240 + Math.random() * 60}, 80%, 70%)`;
+      ctx.font = `${p.size}px monospace`;
+      ctx.fillText(p.ch, p.x, p.y);
+    });
+    particles = particles.filter(p => p.life < p.maxLife);
+    ctx.globalAlpha = 1;
+    frame++;
+    if (particles.length > 0 && frame < 200) requestAnimationFrame(tick);
+    else ctx.clearRect(0, 0, W, H);
+  }
+  tick();
+}
+
+function animate() {
+  stopAnim();
+  const word = document.getElementById("wordInput").value.trim() || "HI";
+  const style = document.getElementById("styleSelect").value;
+  currentLines = buildLines(word, style);
+
+  const stage = document.querySelector(".stage");
+  const particleCanvas = document.getElementById("particles");
+  particleCanvas.width = stage.offsetWidth;
+  particleCanvas.height = stage.offsetHeight;
+
+  const out = document.getElementById("canvas");
+  const total = currentLines.join("\n");
+  const chars = total.split("");
+
+  let idx = 0;
+  out.textContent = "";
+  setStatus("animating...");
+
+  const SCRAMBLE = "░▒▓█▄▀■□●○◆◇".split("");
+
+  function tick() {
+    if (idx >= chars.length) {
+      out.textContent = total;
+      setStatus(`${chars.length} chars · ${style} style`);
+      spawnParticles(particleCanvas);
+      return;
+    }
+    const batch = Math.max(1, Math.floor(speed / 2));
+    for (let i = 0; i < batch && idx < chars.length; i++) {
+      idx++;
+    }
+    let display = total.substring(0, idx);
+    if (idx < chars.length) {
+      display += SCRAMBLE[Math.floor(Math.random() * SCRAMBLE.length)];
+    }
+    out.textContent = display;
+    animTimer = setTimeout(tick, getDelay());
+  }
+
+  tick();
+}
+
+document.getElementById("wordInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") animate();
+});
+
+animate();
+</script>
+</body>
+</html>
